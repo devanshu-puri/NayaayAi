@@ -1,0 +1,84 @@
+version: '3.8'
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nayaay-postgres
+    environment:
+      POSTGRES_DB: nayaay_db
+      POSTGRES_USER: nayaay_user
+      POSTGRES_PASSWORD: nayaay_secure_pass_2026
+    ports: ["5432:5432"]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks: [nayaay-network]
+
+  redis:
+    image: redis:7-alpine
+    container_name: nayaay-redis
+    ports: ["6379:6379"]
+    networks: [nayaay-network]
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: nayaay-qdrant
+    ports: ["6333:6333", "6334:6334"]
+    volumes: [qdrant_data:/qdrant/storage]
+    networks: [nayaay-network]
+
+  minio:
+    image: minio/minio:latest
+    container_name: nayaay-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: nayaay_admin
+      MINIO_ROOT_PASSWORD: nayaay_minio_secure_2026
+    ports: ["9000:9000", "9001:9001"]
+    networks: [nayaay-network]
+
+  libretranslate:
+    image: libretranslate/libretranslate:latest
+    container_name: nayaay-translate
+    environment:
+      LT_LOAD_ONLY: en,hi,ta,te,bn,mr,gu,kn,ml,pa
+    ports: ["5000:5000"]
+    networks: [nayaay-network]
+
+  backend:
+    build: {context: ./backend, dockerfile: Dockerfile}
+    container_name: nayaay-backend
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://nayaay_user:nayaay_secure_pass_2026@postgres:5432/nayaay_db
+      REDIS_URL: redis://redis:6379
+      QDRANT_URL: http://qdrant:6333
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_ACCESS_KEY: nayaay_admin
+      MINIO_SECRET_KEY: nayaay_minio_secure_2026
+      LIBRETRANSLATE_URL: http://libretranslate:5000
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      POLYGON_RPC_URL: ${POLYGON_RPC_URL}
+      POLYGON_PRIVATE_KEY: ${POLYGON_PRIVATE_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+    ports: ["4000:4000"]
+    depends_on: [postgres, redis, qdrant, minio, libretranslate]
+    networks: [nayaay-network]
+
+  frontend:
+    build: {context: ./frontend, dockerfile: Dockerfile}
+    container_name: nayaay-frontend
+    environment:
+      VITE_API_URL: http://localhost:4000
+      VITE_WS_URL: ws://localhost:4000
+    ports: ["3000:3000"]
+    depends_on: [backend]
+    networks: [nayaay-network]
+
+networks:
+  nayaay-network:
+
+volumes:
+  postgres_data:
+  qdrant_data:

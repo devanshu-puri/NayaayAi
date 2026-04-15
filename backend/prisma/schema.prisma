@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model users {
+  id                 String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email              String?   @unique @db.VarChar(255)
+  phone              String?   @unique @db.VarChar(20)
+  name               String    @db.VarChar(255)
+  aadhaar_hash       String?   @db.VarChar(64)
+  wallet_address     String?   @db.VarChar(100)
+  password_hash      String    @db.VarChar(255)
+  preferred_language String?   @default("en") @db.VarChar(10)
+  role               String?   @default("user") @db.VarChar(20)
+  email_verified     Boolean?  @default(false)
+  phone_verified     Boolean?  @default(false)
+  created_at         DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime? @default(now()) @db.Timestamptz(6)
+  last_login         DateTime? @db.Timestamptz(6)
+
+  cases               cases[]
+  documents           documents[]
+  lawyers             lawyers[]
+  lawyer_reviews      lawyer_reviews[]
+  odr_cases_plaintiff odr_cases[]      @relation("plaintiff")
+  odr_cases_defendant odr_cases[]      @relation("defendant")
+  chat_history        chat_history[]
+  emergency_incidents emergency_incidents[]
+  notifications       notifications[]
+  audit_log           audit_log[]
+}
+
+model cases {
+  id                     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id                String?   @db.Uuid
+  case_type              String    @db.VarChar(50)
+  title                  String    @db.VarChar(255)
+  description            String?
+  status                 String?   @default("draft") @db.VarChar(50)
+  court_type             String?   @db.VarChar(100)
+  case_number            String?   @db.VarChar(100)
+  court_name             String?   @db.VarChar(255)
+  filing_date            DateTime? @db.Date
+  next_hearing_date      DateTime? @db.Date
+  limitation_date        DateTime? @db.Date
+  win_probability        Decimal?  @db.Decimal(5, 2)
+  estimated_duration_days Int?
+  estimated_cost         Decimal?  @db.Decimal(12, 2)
+  blockchain_hash        String?   @db.VarChar(100)
+  blockchain_tx          String?   @db.VarChar(100)
+  created_at             DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime? @default(now()) @db.Timestamptz(6)
+
+  user           users?           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  documents      documents[]
+  lawyer_reviews lawyer_reviews[]
+}
+
+model documents {
+  id              String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  case_id         String?   @db.Uuid
+  user_id         String?   @db.Uuid
+  document_type   String    @db.VarChar(50)
+  file_name       String    @db.VarChar(255)
+  file_size       Int?
+  mime_type       String?   @db.VarChar(100)
+  file_path       String?   @db.VarChar(1024)
+  ipfs_hash       String?   @db.VarChar(100)
+  blockchain_hash String?   @db.VarChar(100)
+  blockchain_tx   String?   @db.VarChar(100)
+  is_encrypted    Boolean?  @default(false)
+  is_public       Boolean?  @default(false)
+  metadata        Json?
+  created_at      DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime? @default(now()) @db.Timestamptz(6)
+
+  case cases? @relation(fields: [case_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user users? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model lawyers {
+  id                 String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id            String?   @db.Uuid
+  bar_council_id     String    @unique @db.VarChar(100)
+  bar_council_state  String?   @db.VarChar(100)
+  enrollment_date    DateTime? @db.Date
+  specialization     String[]
+  experience_years   Int?
+  languages          String[]
+  courts             String[]
+  city               String?   @db.VarChar(100)
+  state              String?   @db.VarChar(100)
+  rating             Decimal?  @default(0.0) @db.Decimal(3, 2)
+  total_reviews      Int?      @default(0)
+  total_cases        Int?      @default(0)
+  cases_won          Int?      @default(0)
+  pro_bono_available Boolean?  @default(false)
+  hourly_rate        Decimal?  @db.Decimal(10, 2)
+  consultation_fee   Decimal?  @db.Decimal(10, 2)
+  verified           Boolean?  @default(false)
+  bio                String?
+  created_at         DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime? @default(now()) @db.Timestamptz(6)
+
+  user           users?           @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lawyer_reviews lawyer_reviews[]
+}
+
+model lawyer_reviews {
+  id                    String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  lawyer_id             String?   @db.Uuid
+  user_id               String?   @db.Uuid
+  case_id               String?   @db.Uuid
+  rating                Int?
+  comment               String?
+  verified_consultation Boolean?  @default(false)
+  helpful_count         Int?      @default(0)
+  created_at            DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime? @default(now()) @db.Timestamptz(6)
+
+  case   cases?   @relation(fields: [case_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  lawyer lawyers? @relation(fields: [lawyer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  user   users?   @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model odr_cases {
+  id                  String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  plaintiff_id        String?   @db.Uuid
+  defendant_id        String?   @db.Uuid
+  claim_amount        Decimal?  @db.Decimal(10, 2)
+  claim_type          String?   @db.VarChar(50)
+  plaintiff_statement String?
+  defendant_statement String?
+  status              String?   @default("initiated") @db.VarChar(50)
+  plaintiff_agreed_ai Boolean?  @default(false)
+  defendant_agreed_ai Boolean?  @default(false)
+  ai_decision         Json?
+  final_outcome       String?   @db.VarChar(100)
+  final_award         Decimal?  @db.Decimal(10, 2)
+  blockchain_tx       String?   @db.VarChar(100)
+  created_at          DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime? @default(now()) @db.Timestamptz(6)
+
+  defendant users? @relation("defendant", fields: [defendant_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  plaintiff users? @relation("plaintiff", fields: [plaintiff_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model chat_history {
+  id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id    String?   @db.Uuid
+  session_id String    @db.Uuid
+  message    String
+  response   String
+  sources    Json?
+  language   String?   @default("en") @db.VarChar(10)
+  intent     String?   @db.VarChar(50)
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at DateTime? @default(now()) @db.Timestamptz(6)
+
+  user users? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model judgments {
+  id             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  citation       String    @unique @db.VarChar(255)
+  court          String?   @db.VarChar(255)
+  judges         String[]
+  judgment_date  DateTime? @db.Date
+  case_type      String?   @db.VarChar(100)
+  acts           String[]
+  sections       String[]
+  summary        String?
+  headnotes      String?
+  full_text_path String?   @db.VarChar(1024)
+  outcome        String?   @db.VarChar(50)
+  qdrant_id      String?   @db.Uuid
+  source_url     String?   @db.VarChar(1024)
+  created_at     DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime? @default(now()) @db.Timestamptz(6)
+}
+
+model government_schemes {
+  id                 String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  scheme_name        String    @db.VarChar(255)
+  scheme_code        String    @unique @db.VarChar(100)
+  ministry           String?   @db.VarChar(255)
+  category           String?   @db.VarChar(100)
+  description        String?
+  eligibility        Json?
+  benefits           String?
+  application_process String?
+  documents_required String[]
+  official_url       String?   @db.VarChar(1024)
+  helpline           String?   @db.VarChar(100)
+  is_central         Boolean?  @default(true)
+  state              String?   @db.VarChar(100)
+  is_active          Boolean?  @default(true)
+  keywords           String[]
+  created_at         DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime? @default(now()) @db.Timestamptz(6)
+}
+
+model emergency_incidents {
+  id                          String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id                     String?   @db.Uuid
+  incident_type               String?   @db.VarChar(50)
+  incident_timestamp          DateTime  @db.Timestamptz(6)
+  location                    Json?
+  description                 String?
+  evidence_ipfs               Json?
+  blockchain_hash             String?   @db.VarChar(100)
+  blockchain_tx               String?   @db.VarChar(100)
+  emergency_contacts_notified Boolean?  @default(false)
+  fir_generated               Boolean?  @default(false)
+  fir_number                  String?   @db.VarChar(100)
+  police_station              String?   @db.VarChar(255)
+  status                      String?   @default("recorded") @db.VarChar(50)
+  created_at                  DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at                  DateTime? @default(now()) @db.Timestamptz(6)
+
+  user users? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model notifications {
+  id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id    String?   @db.Uuid
+  type       String    @db.VarChar(50)
+  title      String    @db.VarChar(255)
+  message    String
+  link       String?   @db.VarChar(1024)
+  is_read    Boolean?  @default(false)
+  priority   String?   @default("normal") @db.VarChar(20)
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at DateTime? @default(now()) @db.Timestamptz(6)
+
+  user users? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model audit_log {
+  id          String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id     String?   @db.Uuid
+  action      String    @db.VarChar(100)
+  entity_type String?   @db.VarChar(100)
+  entity_id   String?   @db.Uuid
+  old_value   Json?
+  new_value   Json?
+  ip_address  String?   @db.VarChar(45)
+  user_agent  String?
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at  DateTime? @default(now()) @db.Timestamptz(6)
+
+  user users? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
